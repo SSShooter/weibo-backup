@@ -1,0 +1,17 @@
+{
+  "name": "weibo-backup",
+  "version": "1.0.0",
+  "main": "process_weibo.js",
+  "scripts": {
+    "start": "node viewer.js",
+    "fetch": "node process_weibo.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "",
+  "dependencies": {
+    "better-sqlite3": "^12.10.0"
+  }
+}

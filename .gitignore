@@ -1,0 +1,6 @@
+node_modules/
+weibo_backup.db
+images/
+weibo_page1.json
+.env
+.DS_Store

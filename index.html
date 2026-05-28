@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Weibo Backup Viewer</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #f0f2f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #333; }
+  .header { background: #ff8200; color: #fff; padding: 16px 24px; position: sticky; top: 0; z-index: 100; display: flex; align-items: center; gap: 16px; }
+  .header h1 { font-size: 18px; font-weight: 600; flex-shrink: 0; }
+  .header .stats { font-size: 13px; opacity: 0.85; flex-shrink: 0; }
+  .search-wrap { flex: 1; max-width: 320px; position: relative; }
+  .search-wrap input { width: 100%; padding: 6px 12px 6px 32px; border: none; border-radius: 6px; background: rgba(255,255,255,0.2); color: #fff; font-size: 14px; outline: none; transition: background 0.2s; }
+  .search-wrap input::placeholder { color: rgba(255,255,255,0.6); }
+  .search-wrap input:focus { background: rgba(255,255,255,0.3); }
+  .search-wrap .search-icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); opacity: 0.6; font-size: 14px; pointer-events: none; }
+  .search-clear { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: none; border: none; color: rgba(255,255,255,0.6); cursor: pointer; font-size: 16px; display: none; padding: 2px 4px; }
+  .search-clear:hover { color: #fff; }
+  .no-results { text-align: center; padding: 48px; color: #999; }
+  .year-range { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+  .year-range .sep { color: rgba(255,255,255,0.6); font-size: 13px; }
+  .year-select { padding: 6px 8px; border: none; border-radius: 6px; background: rgba(255,255,255,0.2); color: #fff; font-size: 13px; outline: none; cursor: pointer; }
+  .year-select option { color: #333; background: #fff; }
+  .container { max-width: 640px; margin: 16px auto; padding: 0 12px; }
+  .post-card { background: #fff; border-radius: 10px; padding: 16px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+  .post-meta { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .post-source { font-size: 13px; color: #939393; }
+  .post-time { font-size: 13px; color: #939393; }
+  .post-link { font-size: 12px; color: #eb7350; text-decoration: none; border: 1px solid #eb7350; border-radius: 4px; padding: 1px 6px; transition: all 0.15s; }
+  .post-link:hover { background: #eb7350; color: #fff; }
+  .post-text { font-size: 15px; line-height: 1.7; margin-bottom: 10px; word-break: break-word; white-space: pre-wrap; }
+  .post-text a { color: #eb7350; text-decoration: none; }
+  .post-text img.icon-link { width: 14px; height: 14px; vertical-align: -2px; margin-right: 2px; }
+  .post-images { display: grid; gap: 4px; margin-bottom: 10px; border-radius: 8px; overflow: hidden; }
+  .post-images.g1 { grid-template-columns: 1fr; max-width: 360px; }
+  .post-images.g2 { grid-template-columns: 1fr 1fr; }
+  .post-images.g3 { grid-template-columns: 1fr 1fr; }
+  .post-images.g4 { grid-template-columns: 1fr 1fr; }
+  .post-images.g5, .post-images.g6 { grid-template-columns: 1fr 1fr 1fr; }
+  .post-images img { width: 100%; aspect-ratio: 1; object-fit: cover; cursor: pointer; transition: opacity 0.15s; }
+  .post-images img:hover { opacity: 0.85; }
+  .post-images.g1 img { aspect-ratio: auto; max-height: 400px; object-fit: contain; background: #fafafa; }
+  .post-stats { display: flex; gap: 24px; font-size: 13px; color: #939393; border-top: 1px solid #f0f0f0; padding-top: 10px; }
+  .post-stats span { display: flex; align-items: center; gap: 4px; }
+  .retweet-card { background: #f7f7f7; border-radius: 8px; padding: 12px; margin-bottom: 10px; border-left: 3px solid #eee; }
+  .retweet-user { font-size: 13px; color: #eb7350; margin-bottom: 6px; }
+  .retweet-text { font-size: 14px; line-height: 1.6; color: #555; word-break: break-word; white-space: pre-wrap; margin-bottom: 8px; }
+  .retweet-text a { color: #eb7350; text-decoration: none; }
+  .pagination { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 24px 0; }
+  .pagination button { padding: 8px 20px; border: 1px solid #ddd; background: #fff; border-radius: 6px; cursor: pointer; font-size: 14px; transition: all 0.15s; }
+  .pagination button:hover:not(:disabled) { border-color: #ff8200; color: #ff8200; }
+  .pagination button:disabled { opacity: 0.4; cursor: default; }
+  .pagination .page-info { font-size: 14px; color: #666; }
+  .loading { text-align: center; padding: 48px; color: #999; }
+  .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 200; cursor: zoom-out; justify-content: center; align-items: center; }
+  .modal.active { display: flex; }
+  .modal img { max-width: 95vw; max-height: 95vh; object-fit: contain; }
+</style>
+</head>
+<body>
+<div class="header">
+  <h1>Weibo Backup</h1>
+  <div class="search-wrap">
+    <span class="search-icon">🔍</span>
+    <input type="text" id="searchInput" placeholder="搜索帖子...">
+    <button class="search-clear" id="searchClear" onclick="clearSearch()">&times;</button>
+  </div>
+  <div class="year-range">
+    <select class="year-select" id="yearStart" onchange="onYearChange()">
+      <option value="">起始</option>
+    </select>
+    <span class="sep">~</span>
+    <select class="year-select" id="yearEnd" onchange="onYearChange()">
+      <option value="">结束</option>
+    </select>
+  </div>
+  <div class="stats" id="stats"></div>
+</div>
+<div class="container" id="container"><div class="loading">Loading...</div></div>
+<div class="pagination" id="pagination"></div>
+<div class="modal" id="modal" onclick="this.classList.remove('active')"><img id="modalImg"></div>
+
+<script>
+let currentPage = 1;
+let searchQuery = '';
+let yearStart = '';
+let yearEnd = '';
+let searchTimer = null;
+let weiboUID = '';
+
+async function loadConfig() {
+  try {
+    const res = await fetch('/api/config');
+    const config = await res.json();
+    weiboUID = config.uid || '';
+  } catch (e) {}
+}
+
+function stripHtml(html) {
+  if (!html) return '';
+  return html
+    .replace(/<img[^>]*title="([^"]*)"[^>]*>/g, '$1')
+    .replace(/<img[^>]*class="icon-link"[^>]*>/g, '')
+    .replace(/<br\s*\/?>/g, '\n')
+    .replace(/<a[^>]*href="([^"]*)"[^>]*>([^<]*)<\/a>/g, '$2')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ');
+}
+
+function renderPost(post) {
+  const raw = JSON.parse(post.raw_json || '{}');
+  const images = raw.images || JSON.parse(post.local_images || '[]').map(url => ({ url }));
+  const picIds = JSON.parse(post.pic_ids || '[]');
+  const text = stripHtml(post.text || post.text_raw);
+  const gridClass = images.length === 1 ? 'g1' : images.length <= 4 ? 'g2' : images.length <= 6 ? 'g3' : 'g4';
+
+  let imagesHtml = '';
+  if (images.length > 0) {
+    imagesHtml = `<div class="post-images ${gridClass}">${images.map((img) =>
+      `<img src="${img.url}" loading="lazy" onclick="event.stopPropagation(); showImg('${img.url}')">`
+    ).join('')}</div>`;
+  }
+
+  let retweetHtml = '';
+  if (post.retweeted_status) {
+    const rt = typeof post.retweeted_status === 'string' ? JSON.parse(post.retweeted_status) : post.retweeted_status;
+    const rtText = stripHtml(rt.text || rt.text_raw);
+    const rtImages = rt.images || (rt.local_images || []).map(url => ({ url }));
+    const rtGrid = rtImages.length === 1 ? 'g1' : rtImages.length <= 4 ? 'g2' : rtImages.length <= 6 ? 'g3' : 'g4';
+    let rtImgHtml = '';
+    if (rtImages.length > 0) {
+      rtImgHtml = `<div class="post-images ${rtGrid}">${rtImages.map(img =>
+        `<img src="${img.url || img}" loading="lazy" onclick="event.stopPropagation(); showImg('${img.url || img}')">`
+      ).join('')}</div>`;
+    }
+    retweetHtml = `<div class="retweet-card">
+      <div class="retweet-user">@${rt.user || '未知用户'}</div>
+      <div class="retweet-text">${rtText}</div>
+      ${rtImgHtml}
+    </div>`;
+  }
+
+  return `<div class="post-card">
+    <div class="post-meta">
+      <span class="post-source">${post.source || ''}</span>
+      <span>
+        <span class="post-time">${post.created_at || ''}</span>
+        ${post.mid && weiboUID ? `<a class="post-link" href="https://weibo.com/${weiboUID}/${post.mid}" target="_blank" title="查看原贴">原贴</a>` : ''}
+      </span>
+    </div>
+    <div class="post-text">${text}</div>
+    ${imagesHtml}
+    ${retweetHtml}
+    <div class="post-stats">
+      <span>转发 ${post.reposts_count}</span>
+      <span>评论 ${post.comments_count}</span>
+      <span>赞 ${post.attitudes_count}</span>
+    </div>
+  </div>`;
+}
+
+function showImg(src) {
+  document.getElementById('modalImg').src = src;
+  document.getElementById('modal').classList.add('active');
+}
+
+async function loadPage(page) {
+  currentPage = page;
+  const container = document.getElementById('container');
+  container.innerHTML = '<div class="loading">Loading...</div>';
+  const qParam = searchQuery ? `&q=${encodeURIComponent(searchQuery)}` : '';
+  const ysParam = yearStart ? `&year_start=${yearStart}` : '';
+  const yeParam = yearEnd ? `&year_end=${yearEnd}` : '';
+  const res = await fetch(`/api/posts?page=${page}&limit=20${qParam}${ysParam}${yeParam}`);
+  const json = await res.json();
+  const label = searchQuery ? `"${searchQuery}" ${json.total} 条结果` : `${json.total} posts`;
+  document.getElementById('stats').textContent = label;
+  if (json.data.length === 0) {
+    container.innerHTML = '<div class="no-results">没有找到匹配的帖子</div>';
+    document.getElementById('pagination').innerHTML = '';
+  } else {
+    container.innerHTML = json.data.map(renderPost).join('');
+    renderPagination(json.page, json.pages);
+  }
+  window.scrollTo(0, 0);
+}
+
+function clearSearch() {
+  document.getElementById('searchInput').value = '';
+  document.getElementById('searchClear').style.display = 'none';
+  searchQuery = '';
+  loadPage(1);
+}
+
+function onYearChange() {
+  yearStart = document.getElementById('yearStart').value;
+  yearEnd = document.getElementById('yearEnd').value;
+  loadPage(1);
+}
+
+async function loadYears() {
+  const res = await fetch('/api/years');
+  const years = await res.json();
+  ['yearStart', 'yearEnd'].forEach(id => {
+    const sel = document.getElementById(id);
+    years.forEach(y => {
+      const opt = document.createElement('option');
+      opt.value = y;
+      opt.textContent = y + '年';
+      sel.appendChild(opt);
+    });
+  });
+}
+
+document.getElementById('searchInput').addEventListener('input', function(e) {
+  const val = e.target.value.trim();
+  document.getElementById('searchClear').style.display = val ? 'block' : 'none';
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    searchQuery = val;
+    loadPage(1);
+  }, 300);
+});
+
+function renderPagination(page, pages) {
+  const el = document.getElementById('pagination');
+  el.innerHTML = `
+    <button ${page <= 1 ? 'disabled' : ''} onclick="loadPage(${page - 1})">Prev</button>
+    <span class="page-info">${page} / ${pages}</span>
+    <button ${page >= pages ? 'disabled' : ''} onclick="loadPage(${page + 1})">Next</button>
+  `;
+}
+
+loadConfig().then(() => {
+  loadYears();
+  loadPage(1);
+});
+</script>
+</body>
+</html>
